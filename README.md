@@ -121,8 +121,9 @@ Host functions still to write for the first title (221 of 697):
   buffer device address, timeline semaphores, descriptor indexing with non-uniform
   indexing, dynamic rendering, synchronization2, demote to helper invocation...). The exact
   list is in `crates/nativ64-gpu/src/backend/vk/device.rs`; a device that lacks one is
-  refused with the name of the first missing feature. A Wayland compositor gives a real
-  window; without one, rendering is headless.
+  refused with the name of the first missing feature. Run
+  `cargo run --release -p nativ64-gpu --bin nativ64-vkcheck` to see whether your GPU and driver
+  qualify. A Wayland compositor gives a real window; without one, rendering is headless.
 - The tests need no game and no GPU: CI runs them on Mesa's CPU driver (lavapipe).
 
 ## Getting started
@@ -142,6 +143,7 @@ cargo run --release -p nativ64-loader --bin nativ64-run -- \
 ```
 
 `nativ64-run --check <exe>` only maps the image and binds its imports. Other binaries:
+`nativ64-vkcheck` (whether your GPU and driver have what nativ64 needs),
 `nativ64-vkdemo` (Vulkan swapchain demo), `nativ64-shader` (shader translator command line),
 `nativ64-status` (library coverage). The environment variables that select the GPU
 (`NATIV64_GPU`), the window (`NATIV64_WINDOW`), validation layers (`NATIV64_VK_VALIDATION`)

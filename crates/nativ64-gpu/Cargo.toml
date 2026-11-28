@@ -24,3 +24,7 @@ path = "src/bin/nativ64-vkdemo.rs"
 [[bin]]
 name = "nativ64-shader"
 path = "src/bin/nativ64-shader.rs"
+
+[[bin]]
+name = "nativ64-vkcheck"
+path = "src/bin/nativ64-vkcheck.rs"

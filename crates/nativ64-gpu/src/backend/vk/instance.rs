@@ -7,13 +7,18 @@ use std::ffi::CStr;
 
 const VALIDATION: &CStr = c"VK_LAYER_KHRONOS_validation";
 
-/// The instance and whether it carries `VK_KHR_surface` + `VK_KHR_wayland_surface`.
-pub fn create(entry: &Entry) -> Result<(Instance, bool)> {
+/// The loader's Vulkan version (1.0 when it cannot say).
+pub fn loader_version(entry: &Entry) -> u32 {
     // SAFETY: plain query on a loaded entry.
-    let loader_version = match unsafe { entry.try_enumerate_instance_version() } {
+    match unsafe { entry.try_enumerate_instance_version() } {
         Ok(Some(v)) => v,
         _ => vk::API_VERSION_1_0,
-    };
+    }
+}
+
+/// The instance and whether it carries `VK_KHR_surface` + `VK_KHR_wayland_surface`.
+pub fn create(entry: &Entry) -> Result<(Instance, bool)> {
+    let loader_version = loader_version(entry);
     if loader_version < vk::API_VERSION_1_2 {
         return Err(VkError::NoDevice(
             "the Vulkan loader is older than 1.2".into(),

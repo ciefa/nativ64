@@ -60,6 +60,11 @@ APIs only (libc as its only dependency).
   behind a mutex, `submit_once`. `import_host(ptr, len)` binds a buffer to caller pages (zero
   copy, alignment checked); `clear_and_read` proves the read-back. `NATIV64_VK_VALIDATION=1`
   enables the validation layer. Tests skip without a device.
+- `nativ64-vkcheck`: prints, for every device, its driver and heaps, one line per required
+  check (`checks` in `device.rs`, the same rows `Gpu::open` refuses devices by) and one per
+  optional feature (a hand-kept mirror of what `create_device` enables), marks the device it
+  would use (`NATIV64_GPU` honoured), then opens it and warns when that device is a CPU one;
+  exit status 0 only when that open succeeds. Testers paste its output into bug reports.
 - `wsi/wayland.rs`: `WaylandBackend` (a `WindowBackend`): one `xdg_toplevel` per HWND, connected
   at `new()` (an error without a compositor), globals bound at the first `on_create`.
   `poll_events` is non-blocking and maps configure to `WM_SIZE`, close to `WM_CLOSE`, the

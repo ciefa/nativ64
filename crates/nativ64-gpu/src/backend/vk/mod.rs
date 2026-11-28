@@ -32,7 +32,7 @@ use std::fmt;
 use std::sync::{Mutex, OnceLock};
 
 pub use compute::DispatchSkips;
-pub use device::Gpu;
+pub use device::{Check, CheckKind, DeviceReport, Gpu, Support, Survey};
 pub use draw::DrawSkips;
 pub use memory::{AlignedBuf, HostBuffer};
 pub use present::Window;
