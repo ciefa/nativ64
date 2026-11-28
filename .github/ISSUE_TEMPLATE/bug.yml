@@ -27,7 +27,7 @@ body:
     id: logs
     attributes:
       label: Logs
-      description: Relevant output only. Remove anything that comes from the game (strings, file or resource names, paths inside its package) and never attach dumps, screenshots or files from it. Do not name the game or its publisher: say "the title".
+      description: 'Relevant output only. Remove anything that comes from the game (strings, file or resource names, paths inside its package) and never attach dumps, screenshots or files from it. Do not name the game or its publisher: say "the title".'
       render: text
   - type: checkboxes
     id: legal
