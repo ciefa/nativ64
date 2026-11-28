@@ -1,0 +1,87 @@
+name: Run failure
+description: A title does not start, crashes or hangs under nativ64-run
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Never name the game, its publisher or its executable, and never attach game files, dumps or screenshots: say "the title" and write `<exe>` in place of the executable's path.
+  - type: dropdown
+    id: kind
+    attributes:
+      label: What happens
+      options:
+        - It does not start (an error right away)
+        - It crashes (fatal exception, signal or abort)
+        - It hangs or stops at the timeout
+        - It runs but no window opens or nothing is drawn
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: How far it gets
+      description: What you see before it fails, in your own words, and whether it fails the same way every time.
+    validations:
+      required: true
+  - type: textarea
+    id: command
+    attributes:
+      label: Command
+      description: The full command line with any `NATIV64_*` variables you set. Replace the executable's path with `<exe>` and the data directories with `<dir>`.
+      placeholder: NATIV64_GPU=1 nativ64-run --data <dir> <exe>
+      render: text
+    validations:
+      required: true
+  - type: textarea
+    id: vkcheck
+    attributes:
+      label: nativ64-vkcheck output
+      description: The full output of `cargo run --release -p nativ64-gpu --bin nativ64-vkcheck`, run with the same `NATIV64_*` variables as the command above. If it does not build or run, paste what it prints instead.
+      render: text
+    validations:
+      required: true
+  - type: textarea
+    id: log
+    attributes:
+      label: Last lines of the log
+      description: The last 30 lines or so that nativ64-run printed. Remove anything that comes from the game (strings, file or resource names, paths inside its package) and replace the executable's path and name with `<exe>`. When in doubt, describe the line instead of pasting it.
+      render: text
+    validations:
+      required: true
+  - type: input
+    id: system
+    attributes:
+      label: System
+      description: Distro, kernel (`uname -r`) and session.
+      placeholder: Fedora 43, 6.17.8, Wayland (KWin)
+    validations:
+      required: true
+  - type: input
+    id: gpu
+    attributes:
+      label: GPU and driver
+      description: Only if nativ64-vkcheck could not run (its output has them).
+      placeholder: Radeon RX 7800 XT, Mesa 25.3.1 (RADV)
+  - type: input
+    id: ram
+    attributes:
+      label: RAM
+      description: Total and available, from `grep -E 'MemTotal|MemAvailable' /proc/meminfo`.
+      placeholder: 32 GB total, 24 GB available
+    validations:
+      required: true
+  - type: input
+    id: commit
+    attributes:
+      label: Commit
+      description: From `git rev-parse --short HEAD`.
+    validations:
+      required: true
+  - type: checkboxes
+    id: legal
+    attributes:
+      label: Legal
+      options:
+        - label: This report contains no game files, no game data or strings, and no name of the game, its publisher or its executable
+          required: true
