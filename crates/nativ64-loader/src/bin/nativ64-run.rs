@@ -1,18 +1,108 @@
 use nativ64_loader::{Image, LoadOptions};
+use std::path::PathBuf;
 use std::process::ExitCode;
 
+/// `MemAvailable` under which a run warns: about the resident peak of the title it was
+/// measured with, reaching its first screens; later peaks are unknown, so it warns and does not
+/// refuse. Host memory only: a container or cgroup limit is not seen.
+const LOW_MEMORY: u64 = 4 << 30;
+
+/// Prints a startup problem: what is wrong, then what to do.
+fn report(what: impl std::fmt::Display, hint: &str) {
+    eprintln!("nativ64-run: {what}\n  hint: {hint}");
+}
+
 /// Real windows over Wayland when a compositor is set and `NATIV64_WINDOW` is not "headless";
-/// otherwise (or when the connection fails) the headless default stays.
-fn install_window_backend() {
-    if std::env::var_os("WAYLAND_DISPLAY").is_none()
-        || std::env::var("NATIV64_WINDOW").as_deref() == Ok("headless")
+/// otherwise (or when the connection fails) the headless default stays, with a notice unless
+/// headless was asked for. True when the Wayland backend is installed.
+fn install_window_backend() -> bool {
+    if std::env::var("NATIV64_WINDOW").as_deref() == Ok("headless") {
+        return false;
+    }
+    if std::env::var_os("WAYLAND_DISPLAY").is_none() && std::env::var_os("WAYLAND_SOCKET").is_none()
     {
-        return;
+        report(
+            "no window: neither WAYLAND_DISPLAY nor WAYLAND_SOCKET is set, so the run is headless",
+            "a window needs a Wayland session (X11 is not supported); NATIV64_WINDOW=headless \
+             says headless is intended and silences this",
+        );
+        return false;
     }
     match nativ64_gpu::wsi::wayland::WaylandBackend::new() {
-        Ok(b) => nativ64::windowing::set_backend(Box::new(b)),
-        Err(e) => eprintln!("nativ64-run: {e}; windows stay headless"),
+        Ok(b) => {
+            nativ64::windowing::set_backend(Box::new(b));
+            true
+        }
+        Err(e) => {
+            report(
+                format!("{e}; the run is headless"),
+                "check that the Wayland compositor is running; NATIV64_WINDOW=headless says \
+                 headless is intended",
+            );
+            false
+        }
     }
+}
+
+/// False after refusing a `--data` directory that cannot be listed (a mistake to stop on). Such
+/// an entry of `NATIV64_PACKAGE_DIRS` is only reported: stale, and the searches skip it.
+fn check_data_dirs(data_dirs: &[PathBuf]) -> bool {
+    for d in data_dirs {
+        if let Err(e) = std::fs::read_dir(d) {
+            report(
+                format!("--data {}: {e}", d.display()),
+                "--data takes a directory you can read: the one that holds the title's package \
+                 files",
+            );
+            return false;
+        }
+    }
+    let list = std::env::var_os("NATIV64_PACKAGE_DIRS").unwrap_or_default();
+    for d in nativ64::paths::parse_dir_list(&list.to_string_lossy()) {
+        if let Err(e) = std::fs::read_dir(&d) {
+            report(
+                format!("NATIV64_PACKAGE_DIRS entry {}: {e}; skipped", d.display()),
+                "fix or remove that entry of NATIV64_PACKAGE_DIRS",
+            );
+        }
+    }
+    true
+}
+
+/// Warns when less than [`LOW_MEMORY`] is available; silent when `/proc/meminfo` says nothing.
+fn warn_low_memory() {
+    let available = std::fs::read_to_string("/proc/meminfo")
+        .ok()
+        .and_then(|t| mem_available(&t));
+    if let Some(b) = available.filter(|&b| b < LOW_MEMORY) {
+        report(
+            format!(
+                "only {} GiB of memory is available ({} GiB advised); the kernel may kill the \
+                 run without a message",
+                gib(b),
+                LOW_MEMORY >> 30
+            ),
+            "close other applications to free memory, or add swap",
+        );
+    }
+}
+
+/// `MemAvailable` of a `/proc/meminfo` text, in bytes (`None` when missing or malformed).
+fn mem_available(meminfo: &str) -> Option<u64> {
+    let rest = meminfo
+        .lines()
+        .find_map(|l| l.strip_prefix("MemAvailable:"))?;
+    let mut f = rest.split_whitespace();
+    let (Some(n), Some("kB"), None) = (f.next(), f.next(), f.next()) else {
+        return None;
+    };
+    n.parse::<u64>().ok()?.checked_mul(1024)
+}
+
+/// `bytes` in GiB with one decimal, rounded down (just under 4 GiB never shows as 4.0).
+fn gib(bytes: u64) -> String {
+    let tenths = (u128::from(bytes) * 10) >> 30;
+    format!("{}.{}", tenths / 10, tenths % 10)
 }
 
 fn main() -> ExitCode {
@@ -22,7 +112,7 @@ fn main() -> ExitCode {
     let trace_imports = args.iter().any(|a| a == "--trace-imports");
     let mut timeout = 20u32;
     let mut path = None;
-    let mut data_dirs: Vec<std::path::PathBuf> = Vec::new();
+    let mut data_dirs: Vec<PathBuf> = Vec::new();
     let mut it = args.iter();
     while let Some(a) = it.next() {
         if a == "--data" {
@@ -56,10 +146,20 @@ fn main() -> ExitCode {
     let data = match std::fs::read(path) {
         Ok(d) => d,
         Err(e) => {
-            eprintln!("nativ64-run: {path}: {e}");
+            report(
+                format!("{path}: {e}"),
+                "the last argument is the title's executable, a file you can read",
+            );
             return ExitCode::from(1);
         }
     };
+    if !check_data_dirs(&data_dirs) {
+        return ExitCode::from(1);
+    }
+    if !check {
+        // Before the image is mapped: the peak behind `LOW_MEMORY` includes it.
+        warn_low_memory();
+    }
     nativ64::paths::set_extra_package_dirs(data_dirs);
     // DLL search list: the exe's directory first, then the extra package directories.
     let mut search_dirs = vec![std::fs::canonicalize(path)
@@ -92,7 +192,7 @@ fn main() -> ExitCode {
     };
     drop(data);
     if !check {
-        install_window_backend();
+        let window = install_window_backend();
         let full = std::fs::canonicalize(path)
             .map_or_else(|_| path.clone(), |p| p.to_string_lossy().into_owned());
         nativ64::process::set_main_module(img.base() as usize, &full);
@@ -101,6 +201,20 @@ fn main() -> ExitCode {
             nativ64_loader::fault::register_dll(d.name(), d.base(), d.size());
         }
         nativ64_loader::fault::set_timeout(timeout);
+        // A window with nothing to draw it is not a run: check now that the device the
+        // backend opens at the first submission opens. Under the timeout, as that opening
+        // is: a driver that hangs ends the run instead of holding it.
+        if nativ64_gpu::backend::needs_vulkan(window) {
+            if let Err(e) = nativ64_gpu::backend::vk::Gpu::open() {
+                report(
+                    format!("Vulkan is needed to draw: {e}"),
+                    "install the Vulkan loader (libvulkan.so.1) and your GPU's Vulkan driver; \
+                     nativ64-vkcheck lists what a device lacks; NATIV64_GPU_BACKEND=null runs \
+                     without drawing",
+                );
+                return ExitCode::from(1);
+            }
+        }
         return match img.run_main() {
             Ok(code) => ExitCode::from(code as u8),
             Err(e) => {
@@ -150,4 +264,39 @@ fn main() -> ExitCode {
         }
     }
     ExitCode::SUCCESS
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn reads_mem_available() {
+        let meminfo = "MemTotal:       32765432 kB\n\
+                       MemFree:         1234567 kB\n\
+                       MemAvailable:    2097152 kB\n\
+                       Buffers:          123456 kB\n";
+        assert_eq!(mem_available(meminfo), Some(2 << 30));
+        // Kernels before 3.14 have no MemAvailable.
+        assert_eq!(mem_available("MemTotal: 32765432 kB\n"), None);
+        for garbage in [
+            "",
+            "MemAvailable:",
+            "MemAvailable: lots kB",
+            "MemAvailable: 12 MB",
+            "MemAvailable: -5 kB",
+            "MemAvailable: 1 2 kB",
+            "MemAvailable: 99999999999999999999 kB",
+            "\u{0}\u{1}binary",
+        ] {
+            assert_eq!(mem_available(garbage), None, "{garbage:?}");
+        }
+    }
+
+    #[test]
+    fn gib_rounds_down() {
+        assert_eq!(gib(LOW_MEMORY - 1), "3.9");
+        assert_eq!(gib(LOW_MEMORY), "4.0");
+        assert_eq!(gib(1900 << 20), "1.8");
+    }
 }

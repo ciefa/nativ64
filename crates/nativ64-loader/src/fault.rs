@@ -212,7 +212,9 @@ extern "C" fn on_fault(sig: i32, info: *mut libc::siginfo_t, uc: *mut libc::c_vo
 }
 
 extern "C" fn on_alarm(_: i32) {
-    say(format_args!("nativ64: timeout\n"));
+    say(format_args!(
+        "nativ64: timeout\n  hint: --timeout SECONDS sets it (default 20), --timeout 0 runs without one\n"
+    ));
     unsafe { libc::_exit(124) }
 }
 

@@ -63,7 +63,7 @@ executable without any compatibility layer, and runs its entry point.
    and the exe's `SizeOfStackReserve` (so 0 gives the default); at least 1 MiB, at most 1 GiB.
 
 `nativ64-run <exe>` maps, binds and runs the image; the entry's return value is the exit code.
-`--timeout SECONDS` (default 20, 0 = none) prints `nativ64: timeout` and exits 124. A
+`--timeout SECONDS` (default 20, 0 = none) prints `nativ64: timeout` with a hint and exits 124. A
 SIGSEGV/SIGILL/SIGBUS/SIGFPE/SIGTRAP (an `int3`) in guest code (handled on a sigaltstack, see `fault.rs`) prints the
 signal, fault address, RIP and `image+0xOFFSET` when RIP is inside the image, then exits 139. In guest code (and `NATIV64_NO_SEH` unset) the fault first becomes a Windows exception
 (docs/seh.md); only an unhandled one prints that report. A
@@ -71,6 +71,17 @@ trap stub aborts (SIGABRT). `nativ64-run --check <exe>` only maps and binds, pri
 entry point, section count and import statistics, the first 20 unresolved imports, the loaded
 package DLLs (base, path, import and unresolved counts) and the unresolved imports per module
 for the exe and each DLL.
+`nativ64-run` checks its start and prints each problem on stderr as `nativ64-run: <what>` then
+`  hint: <what to do>`. An executable it cannot read and a `--data` directory it cannot list
+(missing, not a directory, unreadable; with `--check` too) stop it with exit 1; an entry of
+`NATIV64_PACKAGE_DIRS` it cannot list is only reported (the searches skip it). A run (not
+`--check`) also warns when `MemAvailable` (`/proc/meminfo`) is under 4 GiB: host memory, so a
+container or cgroup limit is not seen. It says when it goes headless because neither
+`WAYLAND_DISPLAY` nor `WAYLAND_SOCKET` is set or the connection failed (`NATIV64_WINDOW=headless`
+asks for headless and silences that). When rendering will need Vulkan (a Wayland connection,
+`NATIV64_DUMP_FRAMES` or `NATIV64_GPU_BACKEND=vulkan`; never with `=null`), it opens and closes
+the device before the title starts, under the timeout, and stops with exit 1 if it cannot; the
+backend opens it again at its first submission.
 `NATIV64_SAMPLE_THREADS=<secs>` (`fault.rs`): a host thread sends `SIGUSR2` to every guest thread
 each `secs` seconds; each prints `nativ64: sample tid T rip R` (`image+0xOFF` or `dll+0xOFF` in guest
 code, `(host)` in our code) followed by up to 8 guest return addresses found in the first 4 pages of its

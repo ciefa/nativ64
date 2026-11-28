@@ -103,17 +103,37 @@ fn dump_dir() -> Option<PathBuf> {
         .map(PathBuf::from)
 }
 
+/// Whether the backend will be Vulkan, for a check before the title starts: `window` stands
+/// for the title's window surface (true when a window backend is installed).
+pub fn needs_vulkan(window: bool) -> bool {
+    wants_vulkan(
+        std::env::var("NATIV64_GPU_BACKEND").ok().as_deref(),
+        window,
+        dump_dir().is_some(),
+    )
+}
+
+/// Vulkan, given `NATIV64_GPU_BACKEND` (`backend`), a window and a dump directory: never with
+/// `null`; always with `vulkan` (memory measurements, neither window nor dump directory);
+/// otherwise when there is something to show it on.
+fn wants_vulkan(backend: Option<&str>, window: bool, dump: bool) -> bool {
+    match backend {
+        Some("null") => false,
+        Some("vulkan") => true,
+        _ => window || dump,
+    }
+}
+
 /// The backend for this run, and whether to choose again at the next call.
 fn select() -> (Box<dyn Backend>, bool) {
     let null = |retry| (Box::new(NullBackend::default()) as Box<dyn Backend>, retry);
-    if std::env::var("NATIV64_GPU_BACKEND").as_deref() == Ok("null") {
+    let backend = std::env::var("NATIV64_GPU_BACKEND").ok();
+    if backend.as_deref() == Some("null") {
         return null(false);
     }
-    // `vulkan` forces Vulkan with neither window nor dump directory (memory measurements).
-    let forced = std::env::var("NATIV64_GPU_BACKEND").as_deref() == Ok("vulkan");
     let dump = dump_dir();
     let has_window = main_window().and_then(window_surface).is_some();
-    if !has_window && dump.is_none() && !forced {
+    if !wants_vulkan(backend.as_deref(), has_window, dump.is_some()) {
         return null(true);
     }
     match vk::Gpu::open() {
@@ -162,5 +182,24 @@ mod tests {
         n.execute(&[vec![Command::Topology(4)], vec![]]);
         n.present(0, None);
         assert_eq!((n.lists, n.commands, n.presents), (2, 1, 1));
+    }
+
+    #[test]
+    fn vulkan_only_with_something_to_show_or_forced() {
+        for (backend, window, dump, want) in [
+            (None, false, false, false),
+            (None, true, false, true),
+            (None, false, true, true),
+            (Some("vulkan"), false, false, true),
+            (Some("null"), true, true, false),
+            (Some("other"), false, false, false),
+            (Some("other"), true, false, true),
+        ] {
+            assert_eq!(
+                wants_vulkan(backend, window, dump),
+                want,
+                "{backend:?} window={window} dump={dump}"
+            );
+        }
     }
 }
